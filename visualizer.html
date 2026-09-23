@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Visualizer</title>
+<link rel="stylesheet" href="visualizer.css" />
+</head>
+<body>
+<canvas id="viz"></canvas>
+
+<!-- Dedicated song picker kept outside transient UI containers so it remains usable after a track is loaded. -->
+<input type="file" id="fi" accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.aac,.m4a,.mp4,.opus,.webm" style="display:none" />
+
+<div id="logoLayer"></div>
+
+<!-- Decorative interface chrome (DOM only; never burned into exports) -->
+<div id="ambientChrome" aria-hidden="true">
+  <div class="blossom-corner blossom-left">✿ <span>✦</span> ✿</div>
+  <div class="blossom-corner blossom-right">✿ <span>✦</span> ✿</div>
+  <div class="petal p1">◆</div><div class="petal p2">◆</div><div class="petal p3">◆</div>
+  <div class="petal p4">◆</div><div class="petal p5">◆</div><div class="petal p6">◆</div>
+</div>
+
+<div id="dz">
+  <div class="dz-icon">◈</div>
+  <div class="dz-title">VISUALIZER</div>
+  <div class="dz-sub">DROP AUDIO FILE TO BEGIN</div>
+  <label id="dzBtn" for="fi" role="button" tabindex="0">CHOOSE FILE</label>
+  <div class="dz-fmts">MP3 · WAV · FLAC · OGG · AAC · M4A</div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="brandMark"><span class="brand-flower">✿</span><span class="brand-copy">HOSHINO<br>VISUALIZER</span></div>
+  <button id="stBtn">⚙</button>
+  <div id="track"></div>
+  <div id="ctrl">
+    <div id="seekRow">
+      <span class="td" id="ctm">0:00</span>
+      <input type="range" id="seekBar" min="0" max="1000" value="0" />
+      <span class="td" id="ttm">0:00</span>
+    </div>
+    <div id="btnRow">
+      <button class="cbtn" id="playBtn">▶</button>
+      <button class="cbtn" id="rstBtn">⟳</button>
+      <label class="cbtn" id="openBtn" for="fi" role="button" tabindex="0" title="Load audio file" style="font-size:12px;letter-spacing:1px;opacity:0.7">⏏ OPEN</label>
+      <div id="volWrap">
+        <button class="cbtn" id="muteBtn">🔊</button>
+        <input type="range" id="volBar" min="0" max="1" step="0.01" value="0.85" />
+      </div>
+    </div>
+  </div>
+  <div id="hints">SPACE · play/pause<br>← → · seek 5s<br>↑ ↓ · volume<br>L · loop<br>, · settings<br>F · fullscreen<br>DROP FILE · load new</div>
+  <div id="verBadge">v0.12.1</div>
+</div>
+
+<div id="sp">
+  <div class="sp-head"><span>SETTINGS <span class="sp-ver">v0.12.1</span></span><button class="sp-x" id="spX">✕</button></div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">THEME</div>
+    <div class="sp-row" style="gap:6px">
+      <select id="themeSelect" class="preset-select">
+        <option value="moon-blossom">MOON BLOSSOM</option>
+        <option value="neon">NEON</option>
+        <option value="minimal-dark">MINIMAL DARK</option>
+        <option value="custom">CUSTOM</option>
+      </select>
+    </div>
+    <div class="theme-note">THEMES SET THE VISUAL LANGUAGE. PRESETS REMEMBER THE THEME + ALL CURRENT SETTINGS.</div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">PRESETS</div>
+    <div class="sp-row" style="gap:6px">
+      <select id="presetSelect" class="preset-select"><option value="">— select preset —</option></select>
+    </div>
+    <div class="sp-row" style="gap:6px">
+      <button class="sp-file-btn" id="presetSaveBtn">+ SAVE</button>
+      <button class="sp-file-btn" id="presetRenameBtn">✎ RENAME</button>
+      <button class="sp-file-btn sp-clr" id="presetDelBtn">✕ DELETE</button>
+    </div>
+    <div class="sp-row" style="gap:6px">
+      <button class="sp-file-btn" id="presetExportBtn">⇩ EXPORT FILE</button>
+      <button class="sp-file-btn" id="presetImportBtn">⇧ IMPORT FILE</button>
+    </div>
+    <input type="file" id="presetImportFi" accept="application/json" style="display:none"/>
+    <div class="sp-row" style="gap:6px">
+      <button class="sp-file-btn sp-clr" id="resetDefaultsBtn">↺ RESET TO DEFAULTS</button>
+    </div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">AUDIO</div>
+    <div class="sp-row"><span class="sp-lbl">GAIN</span><input class="sp-sl" type="range" id="sSens" min="0.1" max="2" step="0.05" value="1"/><span class="sp-val" id="sSensV">1.0×</span></div>
+    <div class="sp-row"><span class="sp-lbl">SMOOTHING</span><input class="sp-sl" type="range" id="sSmooth" min="0.5" max="0.97" step="0.01" value="0.8"/><span class="sp-val" id="sSmoothV">0.80</span></div>
+    <div class="sp-row"><span class="sp-lbl">SPEED</span><input class="sp-sl" type="range" id="sSpeed" min="0.5" max="2" step="0.05" value="1"/><span class="sp-val" id="sSpeedV">1.00×</span></div>
+    <div class="sp-row"><span class="sp-lbl">LOOP TRACK</span><button class="sp-tog" id="tLoop"></button></div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">VISUAL MODE</div>
+    <div class="dir-grid">
+      <button class="dir-btn on" data-vizmode="bars">BARS</button>
+      <button class="dir-btn" data-vizmode="circle">CIRCLE</button>
+    </div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">BARS</div>
+    <div class="sp-row"><span class="sp-lbl">COUNT</span><input class="sp-sl" type="range" id="sBars" min="24" max="210" step="4" value="100"/><span class="sp-val" id="sBarsV">100</span></div>
+    <div class="sp-row"><span class="sp-lbl">GAP</span><input class="sp-sl" type="range" id="sGap" min="0" max="0.55" step="0.01" value="0.18"/><span class="sp-val" id="sGapV">18%</span></div>
+    <div class="sp-row"><span class="sp-lbl">HEIGHT</span><input class="sp-sl" type="range" id="sHeight" min="0.4" max="1" step="0.02" value="0.85"/><span class="sp-val" id="sHeightV">85%</span></div>
+    <div id="bardirWrap">
+      <div class="sp-grp" style="margin-top:6px">GROWTH DIRECTION (SPECTRUM)</div>
+      <div class="dir-grid">
+        <button class="dir-btn on" data-bardir="up">↑ BOTTOM UP</button>
+        <button class="dir-btn" data-bardir="down">↓ TOP DOWN</button>
+        <button class="dir-btn" data-bardir="right">→ LEFT TO RIGHT</button>
+        <button class="dir-btn" data-bardir="left">← RIGHT TO LEFT</button>
+      </div>
+      <div class="sp-row" style="margin-top:2px"><span class="sp-lbl">MIRROR</span><button class="sp-tog" id="tMirrorBars"></button></div>
+    </div>
+    <div id="circleCtrls" style="display:none">
+      <div class="sp-grp" style="margin-top:6px">CIRCLE MODE</div>
+      <div class="sp-row"><span class="sp-lbl">SIZE</span><input class="sp-sl" type="range" id="sCircleR" min="0.05" max="0.4" step="0.01" value="0.18"/><span class="sp-val" id="sCircleRV">18%</span></div>
+      <div class="sp-row"><span class="sp-lbl">ROTATION</span><input class="sp-sl" type="range" id="sCircleRot" min="-30" max="30" step="1" value="6"/><span class="sp-val" id="sCircleRotV">6°/s</span></div>
+      <div class="sp-row"><span class="sp-lbl">MIRROR</span><button class="sp-tog on" id="tCircleMirror"></button></div>
+      <div class="sp-row"><span class="sp-lbl">PULSE CORE</span><button class="sp-tog on" id="tCirclePulse"></button></div>
+    </div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">GRADIENT DIRECTION</div>
+    <div class="dir-grid">
+      <button class="dir-btn on" data-dir="vertical">VERTICAL</button>
+      <button class="dir-btn" data-dir="sweep">SWEEP</button>
+      <button class="dir-btn" data-dir="center">CENTER OUT</button>
+      <button class="dir-btn" data-dir="angle">DIAGONAL</button>
+    </div>
+    <div class="sp-grp">COLORS</div>
+    <div class="sp-colors sp-colors-4">
+      <div class="cp-wrap">
+        <div class="cp-swatch" id="swBg"><input type="color" id="sBg" value="#070710"/></div>
+        <div class="cp-lbl">BACKGROUND</div>
+        <div class="cp-hex" id="hBg">#070710</div>
+      </div>
+      <div class="cp-wrap">
+        <div class="cp-swatch" id="sw1"><input type="color" id="sC1" value="#00ffff"/></div>
+        <div class="cp-lbl">BAR TIP</div>
+        <div class="cp-hex" id="h1">#00ffff</div>
+      </div>
+      <div class="cp-wrap">
+        <div class="cp-swatch" id="sw2"><input type="color" id="sC2" value="#ff00ff"/></div>
+        <div class="cp-lbl">BAR MIDDLE</div>
+        <div class="cp-hex" id="h2">#ff00ff</div>
+      </div>
+      <div class="cp-wrap">
+        <div class="cp-swatch" id="sw3"><input type="color" id="sC3" value="#ff6600"/></div>
+        <div class="cp-lbl">BAR BASE</div>
+        <div class="cp-hex" id="h3">#ff6600</div>
+      </div>
+    </div>
+    <div class="cp-note">TIP = OUTER END OF EACH BAR · BASE = WHERE IT MEETS THE EDGE<br>(IN SWEEP/CENTER/DIAGONAL MODES, THESE BLEND ACROSS BARS INSTEAD)</div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">EFFECTS</div>
+    <div class="sp-row"><span class="sp-lbl">GLOW</span><input class="sp-sl" type="range" id="sGlow" min="0" max="42" step="1" value="14"/><span class="sp-val" id="sGlowV">14</span></div>
+    <div class="sp-row"><span class="sp-lbl">REFLECTION</span><button class="sp-tog" id="tRefl"></button></div>
+    <div class="sp-row"><span class="sp-lbl">PEAK HOLD</span><button class="sp-tog" id="tPeakHold"></button></div>
+    <div class="sp-row"><span class="sp-lbl">MOTION TRAILS</span><button class="sp-tog" id="tTrails"></button></div>
+    <div class="sp-row"><span class="sp-lbl">TRAIL LENGTH</span><input class="sp-sl" type="range" id="sTrailAmt" min="0.5" max="0.97" step="0.01" value="0.85"/><span class="sp-val" id="sTrailAmtV">85%</span></div>
+    <div class="sp-row"><span class="sp-lbl">BEAT FLASH</span><button class="sp-tog on" id="tFlash"></button></div>
+    <div class="sp-row"><span class="sp-lbl">DYNAMIC COLOR</span><button class="sp-tog" id="tSmart"></button></div>
+    <div class="sp-row"><span class="sp-lbl">DYNAMIC AMOUNT</span><input class="sp-sl" type="range" id="sSmart" min="0" max="1.5" step="0.05" value="0.6"/><span class="sp-val" id="sSmartV">60%</span></div>
+    <div class="cp-note">SHIFTS BAR COLOR LIVE BASED ON BASS, TREBLE &amp; LOUDNESS<br>(BLENDS WITH YOUR CHOSEN COLORS ABOVE, DOESN'T REPLACE THEM)</div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">BACKGROUND IMAGE</div>
+    <div class="sp-row" style="gap:6px">
+      <button class="sp-file-btn" id="imgBtn">+ LOAD IMAGE</button>
+      <button class="sp-file-btn sp-clr" id="imgClear" style="display:none">✕ CLEAR</button>
+    </div>
+    <div id="imgPreviewWrap" style="display:none;margin:6px 0 8px">
+      <img id="imgPreview" style="width:100%;border-radius:2px;opacity:0.65;display:block"/>
+    </div>
+    <input type="file" id="imgFi" accept="image/*,video/mp4,video/webm,video/quicktime" style="display:none"/>
+    <div class="sp-grp" style="margin-top:6px">DISPLAY MODE</div>
+    <div class="dir-grid">
+      <button class="dir-btn on" data-imgmode="fill">FILL</button>
+      <button class="dir-btn" data-imgmode="fit">FIT</button>
+      <button class="dir-btn" data-imgmode="stretch">STRETCH</button>
+      <button class="dir-btn" data-imgmode="center">CENTER</button>
+    </div>
+    <div class="sp-row"><span class="sp-lbl">OPACITY</span><input class="sp-sl" type="range" id="sImgOp" min="0" max="1" step="0.01" value="0.3"/><span class="sp-val" id="sImgOpV">30%</span></div>
+    <div class="sp-row"><span class="sp-lbl">BLUR</span><input class="sp-sl" type="range" id="sImgBlur" min="0" max="30" step="0.5" value="8"/><span class="sp-val" id="sImgBlurV">8px</span></div>
+    <div class="sp-row"><span class="sp-lbl">BASS PULSE</span><button class="sp-tog on" id="tImgPulse"></button></div>
+    <div class="sp-row"><span class="sp-lbl">PULSE STRENGTH</span><input class="sp-sl" type="range" id="sImgPulse" min="0" max="0.25" step="0.005" value="0.08"/><span class="sp-val" id="sImgPulseV">8%</span></div>
+    <div class="sp-row"><span class="sp-lbl">TINT WITH THEME</span><button class="sp-tog" id="tImgTint"></button></div>
+    <div class="sp-row"><span class="sp-lbl">TINT STRENGTH</span><input class="sp-sl" type="range" id="sImgTint" min="0" max="0.7" step="0.01" value="0.25"/><span class="sp-val" id="sImgTintV">25%</span></div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">VIDEO FX</div>
+    <div class="sp-row"><span class="sp-lbl">ENABLE FX</span><button class="sp-tog" id="tFXOn"></button></div>
+    <div id="fxCtrls" style="display:none">
+      <div class="sp-row"><span class="sp-lbl">BRIGHTNESS</span><input class="sp-sl" type="range" id="sFXBr" min="0.5" max="1.5" step="0.01" value="1"/><span class="sp-val" id="sFXBrV">0%</span></div>
+      <div class="sp-row"><span class="sp-lbl">CONTRAST</span><input class="sp-sl" type="range" id="sFXCo" min="0.5" max="1.5" step="0.01" value="1"/><span class="sp-val" id="sFXCoV">0%</span></div>
+      <div class="sp-row"><span class="sp-lbl">SATURATION</span><input class="sp-sl" type="range" id="sFXSa" min="0" max="2" step="0.01" value="1"/><span class="sp-val" id="sFXSaV">100%</span></div>
+      <div class="sp-row"><span class="sp-lbl">HUE SHIFT</span><input class="sp-sl" type="range" id="sFXHu" min="0" max="360" step="1" value="0"/><span class="sp-val" id="sFXHuV">0°</span></div>
+      <div class="sp-row"><span class="sp-lbl">VIGNETTE</span><input class="sp-sl" type="range" id="sFXVi" min="0" max="0.9" step="0.01" value="0"/><span class="sp-val" id="sFXViV">0%</span></div>
+      <div class="sp-row"><span class="sp-lbl">GRAIN</span><input class="sp-sl" type="range" id="sFXGr" min="0" max="0.5" step="0.01" value="0"/><span class="sp-val" id="sFXGrV">0%</span></div>
+      <div class="sp-row"><span class="sp-lbl">SCANLINES</span><button class="sp-tog" id="tFXSc"></button></div>
+    </div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">CAMERA MOTION</div>
+    <div class="sp-row"><span class="sp-lbl">ENABLE</span><button class="sp-tog" id="tCamOn"></button></div>
+    <div class="sp-row"><span class="sp-lbl">TARGET</span><select class="sp-sel" id="sCamTarget"><option value="background">BACKGROUND</option><option value="media">MEDIA</option><option value="all">ALL</option></select></div>
+    <div class="sp-row"><span class="sp-lbl">BASE ZOOM</span><input class="sp-sl" id="sCamZoom" type="range" min="1" max="1.25" step="0.005" value="1.03"/><span class="sp-val" id="sCamZoomV">1.03×</span></div>
+    <div class="sp-row"><span class="sp-lbl">DRIFT</span><input class="sp-sl" id="sCamDrift" type="range" min="0" max="100" step="1" value="18"/><span class="sp-val" id="sCamDriftV">18px</span></div>
+    <div class="sp-row"><span class="sp-lbl">SPEED</span><input class="sp-sl" id="sCamSpeed" type="range" min="0.01" max="0.5" step="0.01" value="0.08"/><span class="sp-val" id="sCamSpeedV">0.08×</span></div>
+    <div class="sp-row"><span class="sp-lbl">ROTATION</span><input class="sp-sl" id="sCamRot" type="range" min="0" max="3" step="0.05" value="0.35"/><span class="sp-val" id="sCamRotV">0.35°</span></div>
+    <div class="sp-row"><span class="sp-lbl">BEAT PUNCH</span><input class="sp-sl" id="sCamBeat" type="range" min="0" max="0.15" step="0.005" value="0.025"/><span class="sp-val" id="sCamBeatV">3%</span></div>
+    <div class="sp-row"><span class="sp-lbl">BEAT SHAKE</span><input class="sp-sl" id="sCamShake" type="range" min="0" max="30" step="1" value="4"/><span class="sp-val" id="sCamShakeV">4px</span></div>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">MEDIA LAYERS (IMAGE / VIDEO · DRAG TO POSITION)</div>
+    <div class="sp-row">
+      <button class="sp-file-btn" id="layerAddBtn">+ ADD IMAGE / VIDEO</button>
+    </div>
+    <input type="file" id="layerFi" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" style="display:none" multiple/>
+    <div id="layerList"></div>
+    <!-- Reusable template for a single layer's controls — cloned per layer, no inline HTML strings -->
+    <template id="layerCtrlTemplate">
+      <div class="layer-ctrl">
+        <div class="layer-ctrl-head">
+          <span class="layer-name"></span>
+          <span class="sp-x layer-remove">✕</span>
+        </div>
+        <div class="dir-grid layer-snap">
+          <button class="dir-btn" data-snap="tl">TOP L</button>
+          <button class="dir-btn" data-snap="tr">TOP R</button>
+          <button class="dir-btn on" data-snap="ctr">CENTER</button>
+          <button class="dir-btn" data-snap="br">BTM R</button>
+        </div>
+        <div class="sp-row"><span class="sp-lbl">WIDTH</span><input class="sp-sl layer-width" type="range" min="20" max="3000" step="5" value="180"/><span class="sp-val layer-width-v">180px</span></div>
+        <div class="sp-row"><span class="sp-lbl">OPACITY</span><input class="sp-sl layer-opacity" type="range" min="0" max="1" step="0.01" value="0.9"/><span class="sp-val layer-opacity-v">90%</span></div>
+        <div class="sp-row"><span class="sp-lbl">ROTATION</span><input class="sp-sl layer-rot" type="range" min="-180" max="180" step="1" value="0"/><span class="sp-val layer-rot-v">0°</span></div>
+        <div class="layer-video-controls" hidden>
+          <div class="sp-grp">VIDEO LAYOUT</div>
+          <div class="sp-row"><span class="sp-lbl">DEPTH</span><select class="sp-select layer-video-depth"><option value="behind" selected>BEHIND VISUALIZER</option><option value="front">IN FRONT</option></select></div>
+          <div class="sp-row"><span class="sp-lbl">SIZE MODE</span><select class="sp-select layer-video-size"><option value="free">FREE</option><option value="fit">FIT</option><option value="fill">FILL</option><option value="height" selected>HEIGHT</option><option value="stretch">STRETCH W</option><option value="width">WIDTH</option></select></div>
+          <div class="sp-row layer-video-stretch-settings" hidden><span class="sp-lbl">WIDTH STRETCH</span><input class="sp-sl layer-video-stretch" type="range" min="1" max="3" step="0.01" value="1"/><span class="sp-val layer-video-stretch-v">100%</span></div>
+          <div class="sp-row"><span class="sp-lbl">PORTRAIT BG</span><button class="sp-tog layer-video-bg" type="button" title="Fill empty space with a blurred, darkened copy of this video"></button></div>
+          <div class="sp-row layer-video-bg-settings" hidden><span class="sp-lbl">BG BLUR</span><input class="sp-sl layer-video-bg-blur" type="range" min="0" max="60" step="1" value="28"/><span class="sp-val layer-video-bg-blur-v">28px</span></div>
+          <div class="sp-row layer-video-bg-settings" hidden><span class="sp-lbl">BG DIM</span><input class="sp-sl layer-video-bg-dim" type="range" min="0" max="0.85" step="0.01" value="0.45"/><span class="sp-val layer-video-bg-dim-v">45%</span></div>
+          <div class="sp-grp">VIDEO LOOP</div>
+          <div class="sp-row"><span class="sp-lbl">MODE</span><select class="sp-select layer-video-loop"><option value="loop">HARD LOOP</option><option value="crossfade">CROSSFADE</option><option value="once">PLAY ONCE</option></select></div>
+          <div class="sp-row"><span class="sp-lbl">REGION START</span><input class="sp-sl layer-video-start" type="range" min="0" max="10" step="0.05" value="0"/><span class="sp-val layer-video-start-v">0.00s</span></div>
+          <div class="sp-row"><span class="sp-lbl">REGION END</span><input class="sp-sl layer-video-end" type="range" min="0.1" max="10" step="0.05" value="10"/><span class="sp-val layer-video-end-v">10.00s</span></div>
+          <div class="sp-row"><span class="sp-lbl">CROSSFADE</span><input class="sp-sl layer-video-fade" type="range" min="0.1" max="2" step="0.05" value="0.75"/><span class="sp-val layer-video-fade-v">0.75s</span></div>
+          <div class="dir-grid" style="margin:5px 0 7px">
+            <button class="dir-btn layer-find-seam" type="button">FIND SEAM</button>
+            <button class="dir-btn layer-preview-seam" type="button">PREVIEW LOOP</button>
+          </div>
+          <div class="rec-note layer-seam-status" style="margin:0 0 7px;opacity:.65">FINDS VISUALLY SIMILAR START / END FRAMES</div>
+          <div class="sp-row"><span class="sp-lbl">SPEED</span><input class="sp-sl layer-video-speed" type="range" min="0.25" max="2" step="0.05" value="1"/><span class="sp-val layer-video-speed-v">1.00×</span></div>
+          <div class="sp-row"><span class="sp-lbl">OFFSET</span><input class="sp-sl layer-video-offset" type="range" min="0" max="10" step="0.1" value="0"/><span class="sp-val layer-video-offset-v">0.0s</span></div>
+        </div>
+        <div class="sp-grp layer-react-lbl">AUDIO REACTOR</div>
+        <div class="sp-row"><span class="sp-lbl">SOURCE</span><select class="sp-select layer-react-src"><option value="off">OFF</option><option value="bass">BASS</option><option value="mids">MIDS</option><option value="treble">TREBLE</option><option value="loud">LOUDNESS</option><option value="beat">BEAT</option></select></div>
+        <div class="sp-row"><span class="sp-lbl">SCALE</span><input class="sp-sl layer-react-scale" type="range" min="-50" max="100" step="1" value="8"/><span class="sp-val layer-react-scale-v">+8%</span></div>
+        <div class="sp-row"><span class="sp-lbl">Y MOVE</span><input class="sp-sl layer-react-y" type="range" min="-200" max="200" step="1" value="0"/><span class="sp-val layer-react-y-v">+0px</span></div>
+        <div class="sp-row"><span class="sp-lbl">ROTATE</span><input class="sp-sl layer-react-rot" type="range" min="-30" max="30" step="0.5" value="0"/><span class="sp-val layer-react-rot-v">+0.0°</span></div>
+        <div class="sp-row"><span class="sp-lbl">OPACITY</span><input class="sp-sl layer-react-op" type="range" min="-100" max="100" step="1" value="0"/><span class="sp-val layer-react-op-v">+0%</span></div>
+        <div class="sp-row"><span class="sp-lbl">THRESHOLD</span><input class="sp-sl layer-react-thresh" type="range" min="0" max="0.9" step="0.01" value="0.2"/><span class="sp-val layer-react-thresh-v">20%</span></div>
+        <div class="sp-row"><span class="sp-lbl">ATTACK</span><input class="sp-sl layer-react-attack" type="range" min="0.01" max="0.5" step="0.01" value="0.06"/><span class="sp-val layer-react-attack-v">60ms</span></div>
+        <div class="sp-row"><span class="sp-lbl">RELEASE</span><input class="sp-sl layer-react-release" type="range" min="0.02" max="1" step="0.01" value="0.2"/><span class="sp-val layer-react-release-v">200ms</span></div>
+        <div class="sp-grp layer-blend-lbl">BLEND MODE</div>
+        <div class="layer-blend-grid">
+          <button class="dir-btn on" data-blend="normal">NORM</button>
+          <button class="dir-btn" data-blend="screen">SCRN</button>
+          <button class="dir-btn" data-blend="overlay">OVRL</button>
+          <button class="dir-btn" data-blend="color-dodge">ADD</button>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <div class="sp-sec">
+    <div class="sp-grp">VIDEO EXPORT</div>
+    <div class="sp-grp" style="margin-bottom:4px">RESOLUTION</div>
+    <div class="dir-grid" style="margin-bottom:10px">
+      <button class="dir-btn on" data-res="window">WINDOW</button>
+      <button class="dir-btn" data-res="720p">720p</button>
+      <button class="dir-btn" data-res="1080p">1080p</button>
+      <button class="dir-btn" data-res="4k">4K</button>
+    </div>
+    <div class="sp-grp" style="margin-bottom:4px">FRAME RATE</div>
+    <div class="dir-grid" style="margin-bottom:7px">
+      <button class="dir-btn" data-fps="24">24 FPS</button>
+      <button class="dir-btn on" data-fps="30">30 FPS</button>
+    </div>
+    <div class="sp-grp fps-experimental-label">EXPERIMENTAL HIGH FPS</div>
+    <div class="dir-grid fps-experimental-grid">
+      <button class="dir-btn fps-experimental" data-fps="60">60 FPS</button>
+      <button class="dir-btn fps-experimental" data-fps="120">120 FPS</button>
+    </div>
+    <div class="rec-note fps-experimental-note">60/120 FPS may cause choppy or frozen looping video. 30 FPS is recommended for video layers.</div>
+    <div class="sp-grp" style="margin-bottom:4px">VIDEO QUALITY</div>
+    <div class="dir-grid" style="margin-bottom:10px">
+      <button class="dir-btn" data-br="2000000">LOW</button>
+      <button class="dir-btn on" data-br="8000000">MED</button>
+      <button class="dir-btn" data-br="20000000">HIGH</button>
+      <button class="dir-btn" data-br="50000000">MAX</button>
+    </div>
+    
+    <div id="exportEstimate" class="rec-note" style="opacity:0.4;margin:2px 0 8px"></div>
+    <button id="autoExportBtn" class="rec-btn" style="border-color: var(--s); color: var(--s); margin-bottom: 6px;">⚡ AUTOMATED EXPORT</button>
+    
+    <button id="recBtn" class="rec-btn">⏺ MANUAL RECORD</button>
+    <button id="snapBtn" class="sp-file-btn" style="width:100%;margin-top:6px;padding:9px">📷 SNAPSHOT PNG</button>
+    <div id="recStatus"></div>
+    <div class="rec-note" id="exportNote">BROWSER EXPORT FORMAT DEPENDS ON CODEC SUPPORT<br>SERVER MODE EXPORTS MP4 (H.264 + AAC)</div>
+  </div>
+
+</div>
+
+<div id="modalOverlay">
+  <div id="modalBox">
+    <div id="modalTitle"></div>
+    <div id="modalMsg"></div>
+    <input type="text" id="modalInput" style="display:none" />
+    <div id="modalBtns">
+      <button class="sp-file-btn" id="modalCancelBtn">CANCEL</button>
+      <button class="sp-file-btn" id="modalOkBtn">OK</button>
+    </div>
+  </div>
+</div>
+
+<script src="visualizer.js"></script>
+</body>
+</html>
