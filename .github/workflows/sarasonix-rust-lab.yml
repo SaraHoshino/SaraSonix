@@ -1,0 +1,60 @@
+name: SaraSonix Rust Lab (Tauri 2)
+
+on:
+  push:
+    branches:
+      - experimental/rust-tauri
+  pull_request:
+    branches:
+      - experimental/rust-tauri
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prototype-checks:
+    name: Web frontend + structure
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: experiments/rust-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run prototype JS tests
+        run: npm run check
+
+  tauri-build:
+    name: Rust compile + Tauri no-bundle build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: experiments/rust-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: experiments/rust-tauri/src-tauri
+      - name: Install JS build tool
+        run: npm install --no-audit --no-fund
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build Windows desktop executable without installer
+        run: npm run build
+      - name: Report success
+        if: success()
+        shell: pwsh
+        run: |
+          "### Tauri prototype compiled" >> $env:GITHUB_STEP_SUMMARY
+          "Rust tests and Windows desktop executable build passed. This does not verify WebView2 recording behavior or FFmpeg integration." >> $env:GITHUB_STEP_SUMMARY
