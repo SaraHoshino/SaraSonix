@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
 test('Tauri config references the static frontend', () => {
@@ -20,6 +20,6 @@ test('prototype provides real captureStream and MediaRecorder tests', () => {
 });
 test('prototype files all exist', () => {
   for (const filename of ['src-tauri/Cargo.toml','src-tauri/build.rs','src-tauri/src/main.rs','src-tauri/src/lib.rs','web/index.html','web/style.css','web/app.js']) {
-    assert.ok(existsSync(resolve(new URL(filename, root).pathname)), filename);
+    assert.ok(existsSync(fileURLToPath(new URL(filename, root))), filename);
   }
 });
