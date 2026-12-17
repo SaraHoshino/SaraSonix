@@ -52,6 +52,27 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build Windows desktop executable without installer
         run: npm run build
+      - name: Verify built Windows executable
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/sarasonix_rust_prototype.exe"
+          if (-not (Test-Path $exe -PathType Leaf)) {
+            Write-Error "Expected Rust Lab executable missing: $exe"
+            exit 1
+          }
+          $file = Get-Item $exe
+          "### Windows executable" >> $env:GITHUB_STEP_SUMMARY
+          "- File: \`$($file.Name)\`" >> $env:GITHUB_STEP_SUMMARY
+          "- Size: $([math]::Round($file.Length / 1MB, 2)) MiB" >> $env:GITHUB_STEP_SUMMARY
+          "- Build: experimental Tauri no-bundle (NOT a release installer)" >> $env:GITHUB_STEP_SUMMARY
+      - name: Upload Windows test executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: SaraSonix-Rust-Lab-Windows-x64
+          path: experiments/rust-tauri/src-tauri/target/release/sarasonix_rust_prototype.exe
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
       - name: Report success
         if: success()
         shell: pwsh
