@@ -62,7 +62,7 @@ jobs:
           }
           $file = Get-Item $exe
           "### Windows executable" >> $env:GITHUB_STEP_SUMMARY
-          "- File: \`$($file.Name)\`" >> $env:GITHUB_STEP_SUMMARY
+          "- File: $($file.Name)" >> $env:GITHUB_STEP_SUMMARY
           "- Size: $([math]::Round($file.Length / 1MB, 2)) MiB" >> $env:GITHUB_STEP_SUMMARY
           "- Build: experimental Tauri no-bundle (NOT a release installer)" >> $env:GITHUB_STEP_SUMMARY
       - name: Upload Windows test executable
