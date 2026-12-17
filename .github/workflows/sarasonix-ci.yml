@@ -1,0 +1,74 @@
+name: SaraSonix CI
+
+on:
+  push:
+    branches:
+      - "dev/**"
+      - "main"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sarasonix-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-checks:
+    name: Syntax and encoder safeguards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate committed JavaScript and AMD safeguards
+        run: node tests/ci-check.cjs
+
+  desktop-readiness:
+    name: Electron source completeness (required before release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Check required Electron files
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            "desktop/main.js"
+            "desktop/package.json"
+            "desktop/app/server.js"
+            "desktop/app/export-files.js"
+            "desktop/app/visualizer.js"
+            "desktop/app/visualizer.html"
+            "desktop/app/visualizer.css"
+            "desktop/app/project-format.js"
+            "desktop/app/projects.js"
+          )
+          missing=0
+          {
+            echo "## Electron source completeness"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for file in "${required[@]}"; do
+            if [[ -f "$file" ]]; then
+              echo "- ✅ \`$file\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error file=$file,title=Missing desktop source::Restore $file from the complete v0.12.6 Electron source before attempting a release."
+              echo "- ❌ \`$file\` — missing" >> "$GITHUB_STEP_SUMMARY"
+              missing=$((missing + 1))
+            fi
+          done
+          if (( missing > 0 )); then
+            echo "::error title=Desktop not buildable::Missing $missing required Electron source file(s). See the job summary."
+            exit 1
+          fi
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "All minimum expected Electron files present. Build and hardware testing are separate release gates." >> "$GITHUB_STEP_SUMMARY"
